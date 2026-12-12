@@ -9,10 +9,15 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 const KS = 'ruta-tapa-key';
 const LOCAL = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
 const RM = matchMedia('(prefers-reduced-motion: reduce)');
-const LOCK_SVG = '<svg viewBox="0 0 24 24" width="34" height="34" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
+const LOCK = '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
+const UNLOCKED = '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8 11V8a4 4 0 0 1 7.6-1.8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
+const SHAKE = [{ transform: 'translateX(0)' }, { transform: 'translateX(-10px)' }, { transform: 'translateX(9px)' }, { transform: 'translateX(-5px)' }, { transform: 'translateX(0)' }];
 
-let KEY = null, V = '', D = null, S = [], M0 = 0, OFF = 0, UNLOCK = 0, open = false;
+let KEY = null, V = '', D = null, S = [], M0 = 0, OFF = 0, unl = [];
 let map = null, me = null, pins = [], mode = 'live', playing = 0, prevClock = [];
+let CUR = -1, pushed = false, lastFocus = null, toastT = 0;
+const lastSt = [];
+const BLOB = new Map();
 
 /* ---------- cifrado ---------- */
 async function getCfg() {
@@ -35,6 +40,18 @@ async function openBin(url) {
 async function loadData() {
   D = JSON.parse(new TextDecoder().decode(await openBin('datos.bin')));
 }
+function photo(f) {
+  if (!BLOB.has(f)) {
+    BLOB.set(f, openBin(f).then(b => URL.createObjectURL(new Blob([b], { type: 'image/jpeg' }))).catch(e => { BLOB.delete(f); throw e; }));
+  }
+  return BLOB.get(f);
+}
+function fillCar(car) {
+  if (!car) return;
+  for (const img of $$('img[data-src]', car)) {
+    photo(img.dataset.src).then(u => { img.src = u; const w = $('.wait', car); if (w) w.remove(); }, () => {});
+  }
+}
 
 /* ---------- acceso ---------- */
 const msg = (t, err) => { const m = $('#msg'); m.textContent = t; m.className = err ? 'err' : ''; };
@@ -56,14 +73,14 @@ $('#login').addEventListener('submit', async e => {
   } catch (err) {
     KEY = null;
     msg(err && err.name === 'OperationError' ? 'Contraseña incorrecta.' : 'No se ha podido cargar la web. Revisa la conexión.', 1);
-    if (!RM.matches) $('#login').animate([{ transform: 'translateX(0)' }, { transform: 'translateX(-12px)' }, { transform: 'translateX(10px)' }, { transform: 'translateX(-6px)' }, { transform: 'translateX(0)' }], { duration: 420 });
+    if (!RM.matches) $('#login').animate(SHAKE, { duration: 420 });
     $('#pw').select();
   } finally { btn.disabled = false; }
 });
 
 $('#out').addEventListener('click', () => {
   try { sessionStorage.removeItem(KS); } catch {}
-  location.reload();
+  location.href = location.pathname;
 });
 
 (async () => {
@@ -100,11 +117,12 @@ function confetti() {
 
 function effects() {
   const io = 'IntersectionObserver' in window && !RM.matches
-    ? new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add('in-view'); io.unobserve(e.target); } }), { threshold: .12, rootMargin: '0px 0px -40px 0px' })
+    ? new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add('in-view'); io.unobserve(e.target); } }), { threshold: .08 })
     : null;
-  $$('.reveal').forEach((el, i) => { if (io) { if (el.closest('#todo')) el.style.transitionDelay = `${(i % 6) * 70}ms`; io.observe(el); } else el.classList.add('in-view'); });
+  $$('#timeline > li').forEach((el, i) => { el.style.transitionDelay = `${150 + i * 55}ms`; });
+  $$('.reveal').forEach(el => { if (io) io.observe(el); else el.classList.add('in-view'); });
 
-  const bar = $('#progress'), hin = $('#hin');
+  const bar = $('#progress'), top = $('.topin');
   let raf = 0;
   const onScroll = () => {
     if (raf) return;
@@ -113,30 +131,22 @@ function effects() {
       const h = document.documentElement;
       bar.style.transform = `scaleX(${h.scrollTop / Math.max(1, h.scrollHeight - h.clientHeight)})`;
       if (!RM.matches) {
-        const y = Math.min(scrollY, innerHeight);
-        hin.style.transform = `translateY(${y * .35}px)`;
-        hin.style.opacity = String(Math.max(0, 1 - y / (innerHeight * .75)));
+        const y = Math.min(scrollY, 400);
+        top.style.transform = `translateY(${y * .3}px)`;
+        top.style.opacity = String(Math.max(0, 1 - y / 320));
       }
     });
   };
   addEventListener('scroll', onScroll, { passive: true });
   onScroll();
+}
 
-  for (const c of $$('.stop')) {
-    c.addEventListener('transitionend', e => { if (e.target === c && e.propertyName === 'transform' && c.classList.contains('in-view')) c.classList.add('ready'); });
-  }
-  if (matchMedia('(hover: hover) and (pointer: fine)').matches && !RM.matches) {
-    for (const c of $$('.stop')) {
-      c.addEventListener('pointermove', e => {
-        const r = c.getBoundingClientRect(), x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height;
-        c.style.setProperty('--ry', `${(x - .5) * 5}deg`);
-        c.style.setProperty('--rx', `${(.5 - y) * 4}deg`);
-        c.style.setProperty('--mx', `${x * 100}%`);
-        c.style.setProperty('--my', `${y * 100}%`);
-      });
-      c.addEventListener('pointerleave', () => { c.style.setProperty('--rx', '0deg'); c.style.setProperty('--ry', '0deg'); });
-    }
-  }
+function toast(html, ms = 4500) {
+  const el = $('#toast');
+  el.innerHTML = html;
+  el.classList.add('on');
+  clearTimeout(toastT);
+  toastT = setTimeout(() => el.classList.remove('on'), ms);
 }
 
 /* ---------- tiempo ---------- */
@@ -150,6 +160,11 @@ function dur(ms) {
   if (h) return `${h} h ${pad(m)} min`;
   return `${pad(m)}:${pad(x)}`;
 }
+function durShort(ms) {
+  ms = Math.max(0, ms);
+  const s = Math.floor(ms / 1000), d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600);
+  return d ? `${d} d ${h} h` : dur(ms);
+}
 function parts(ms) {
   ms = Math.max(0, ms);
   const s = Math.floor(ms / 1000);
@@ -157,16 +172,16 @@ function parts(ms) {
 }
 const state = (p, t) => t < p.ta ? 'pend' : t < p.tb ? 'now' : 'done';
 
+/* dónde está el grupo en un minuto del día: 45 min en cada bar y 15 para moverse */
 function where(m) {
   const L = S.length - 1;
   if (m < S[0].a) return { ll: [S[0].lat, S[0].lng], i: 0, txt: `Aún no hemos empezado. Quedamos en ${S[0].n} a las ${S[0].hora}.` };
   for (let i = 0; i <= L; i++) {
     const p = S[i];
-    if (m >= p.a && m < p.b) return { ll: [p.lat, p.lng], i, txt: `Estamos en ${p.n} (parada ${i + 1}).` };
+    if (m >= p.a && m < p.b) return { ll: [p.lat, p.lng], i, txt: `Estamos en ${p.n} (parada ${i + 1} de ${S.length}).` };
     if (i < L && m >= p.b && m < S[i + 1].a) {
-      const q = S[i + 1], w = (p.andar && p.andar.min) || 5, k = Math.min(1, (m - p.b) / w);
-      const ll = [p.lat + (q.lat - p.lat) * k, p.lng + (q.lng - p.lng) * k];
-      return { ll, i: k < 1 ? -1 : i + 1, txt: k < 1 ? `Andando de ${p.n} a ${q.n}.` : `Llegando a ${q.n}; empezamos a las ${q.hora}.` };
+      const q = S[i + 1], k = (m - p.b) / (q.a - p.b);
+      return { ll: [p.lat + (q.lat - p.lat) * k, p.lng + (q.lng - p.lng) * k], i: -1, txt: `De camino a ${q.n}. Llegamos a las ${q.hora}.` };
     }
   }
   return { ll: [S[L].lat, S[L].lng], i: L, txt: `Ruta terminada. Seguimos en ${S[L].n}… o no.` };
@@ -180,8 +195,7 @@ function start() {
   const sim = LOCAL && new URLSearchParams(location.search).get('ahora');
   const mm = sim && sim.match(/^(\d{1,2}):(\d{2})$/);
   if (mm) OFF = M0 + (+mm[1] * 60 + +mm[2]) * 6e4 - Date.now();
-  UNLOCK = S[0].ta;
-  open = now() >= UNLOCK;
+  unl = S.map(p => now() >= p.ta);
 
   $('#lock').hidden = true;
   $('#app').hidden = false;
@@ -191,13 +205,11 @@ function start() {
   $('#htit').textContent = D.titulo;
 
   $('#herocar').outerHTML = carHTML(D.portada, 'hero', 'herocar', false);
+  if (!unl[0]) $('#top').insertAdjacentHTML('beforeend', `<div class="hlock" id="hlock">${LOCK}<span>Fotos a partir de las ${esc(S[0].hora)} del domingo</span></div>`);
+  $('#timeline').innerHTML = timelineHTML();
   const names = S.map(p => p.n);
   const run = [...names, ...names].map((n, i) => `<span class="${i % 2 ? '' : 'f'}">${esc(n)}</span><span class="dot">✦</span>`).join('');
   $('#mq').innerHTML = run + run;
-  $('#pills').innerHTML = S.map((p, i) => `<button type="button" class="pill${i === S.length - 1 ? ' roof' : ''}" data-go="${i}"><span class="num">${i + 1}</span><span><b>${esc(p.hora)} · ${esc(p.n)}</b><small data-pc="${i}"></small></span></button>`).join('');
-  $('#stops').innerHTML = S.map(stopHTML).join('');
-  $('#todo').innerHTML = D.antes.map(([a, b]) => `<li class="reveal"><b>${esc(a)}</b>${esc(b)}</li>`).join('');
-  $('#src').innerHTML = `Horarios de domingo, estrellas, recomendaciones y tiempos a pie sacados de Google Maps el ${esc(D.consultado)}. Las fotos de los locales están en cada ficha de Google Maps. <a href="${esc(D.planb)}" target="_blank" rel="noopener">Plan B: Boatella</a>.`;
 
   initMap();
   bind();
@@ -205,28 +217,47 @@ function start() {
   tick();
   setInterval(tick, 1000);
   setInterval(rotate, 3000);
-  if (open) decryptPhotos();
+  if (unl[0]) fillCar($('#herocar'));
+  route();
 }
 
 /* ---------- HTML ---------- */
 function carHTML(list, cls, id, nav = true) {
   const imgs = list.map((f, j) => `<img data-src="${esc(f)}" alt="" class="${j === 0 ? 'on' : ''}" decoding="async">`).join('');
   const ctr = nav && list.length > 1 ? `<button type="button" class="nav prev" aria-label="Foto anterior">‹</button><button type="button" class="nav next" aria-label="Foto siguiente">›</button><div class="dots">${list.map((_, j) => `<i class="${j === 0 ? 'on' : ''}"></i>`).join('')}</div>` : '';
-  const lock = open ? '' : cls === 'hero'
-    ? `<div class="lockv"><div class="lk">${LOCK_SVG}<b>Fotos a partir de las 12:00 del domingo</b></div></div>`
-    : `<div class="lockv"><div class="lk">${LOCK_SVG}<b>Fotos bloqueadas</b><span>Se desbloquean al empezar la ruta</span><em data-lockcd></em></div></div>`;
-  return `<div class="car ${cls}${open ? '' : ' locked'}"${id ? ` id="${id}"` : ''} data-i="0"><div class="wait">Cargando fotos…</div>${imgs}${ctr}${lock}</div>`;
+  return `<div class="car ${cls}"${id ? ` id="${id}"` : ''} data-i="0"><div class="wait">Cargando fotos…</div>${imgs}${ctr}</div>`;
 }
 
-function stopHTML(p, i) {
-  const last = i === S.length - 1, next = S[i + 1];
+function timelineHTML() {
+  return S.map((p, i) => {
+    const q = S[i + 1];
+    const stop = `<li class="tl-stop reveal${i === S.length - 1 ? ' roof' : ''}" id="tl${i}">
+      <button type="button" class="tl-card" data-open="${i}">
+        <span class="num">${i + 1}</span>
+        <span class="tl-main"><span class="tl-time">${esc(p.hora)} – ${esc(p.fin)}</span><b>${esc(p.n)}</b><small>${esc(p.dir)}</small></span>
+        <span class="tl-state" id="st${i}"></span>
+        <span class="bar" hidden><i></i></span>
+      </button></li>`;
+    const move = q ? `<li class="tl-move reveal" id="mv${i}"><span class="walker"></span><span class="tl-time">${esc(p.fin)} – ${esc(q.hora)}</span> · ${Math.round(q.a - p.b)} min para movernos${p.andar ? ` (${p.andar.min} min a pie)` : ''}</li>` : '';
+    return stop + move;
+  }).join('');
+}
+
+function tlState(i, t) {
+  const p = S[i], st = state(p, t);
+  if (st === 'pend') return `${LOCK}<span>en ${durShort(p.ta - t)}</span>`;
+  if (st === 'now') return i === S.length - 1 ? '<span class="go">Ahora</span><span>Abrir →</span>' : `<span class="go">Ahora · Abrir →</span><span>quedan ${dur(p.tb - t)}</span>`;
+  return '<span>Hecha ✓</span><span class="go">Ver →</span>';
+}
+
+function sheetHTML(i) {
+  const p = S[i];
   const tel = p.tel ? `<dt>Teléfono</dt><dd><a href="tel:+34${esc(p.tel.replace(/\s/g, ''))}">${esc(p.tel)}</a></dd>` : '';
-  const walk = next && p.andar ? `<div class="walk">${p.andar.min} min andando (${p.andar.m} m) hasta ${esc(next.n)}</div>` : '';
-  return `<article class="stop reveal${last ? ' roof' : ''}" id="p${i}">
+  return `<article class="bscreen${i === S.length - 1 ? ' roof' : ''}">
   ${carHTML(p.fotos, '', '', true)}
-  <div class="info">
-    <div class="head"><span class="num">${i + 1}</span><div><h3>${esc(p.n)}</h3><div class="sub">${esc(p.hora)} – ${esc(p.fin)} · ${esc(p.tipo)}</div></div></div>
-    <div class="cd" data-cd="${i}"></div>
+  <div class="bs-in">
+    <div class="head"><span class="num">${i + 1}</span><div><h2 id="sheettit">${esc(p.n)}</h2><div class="sub">${esc(p.hora)} – ${esc(p.fin)} · ${esc(p.tipo)}</div></div></div>
+    <div class="cd" data-cd></div>
     <p class="stars"><em>★ ${esc(p.estrellas)}</em> · ${Number(p.resenas).toLocaleString('es-ES')} reseñas en Google Maps</p>
     <h4>Especialidades</h4>
     <ul class="tags">${p.esp.map(x => `<li>${esc(x)}</li>`).join('')}</ul>
@@ -237,43 +268,119 @@ function stopHTML(p, i) {
     <div class="acts">
       <a class="main" href="${esc(p.maps)}" target="_blank" rel="noopener">Fotos del local en Google Maps</a>
       <a class="ghost" href="https://www.google.com/maps/dir/?api=1&destination=${p.lat},${p.lng}&travelmode=walking" target="_blank" rel="noopener">Cómo llegar</a>
-      <button type="button" class="ghost" data-go="${i}">Ver en el mapa</button>
+      <button type="button" class="ghost" data-map="${i}">Ver en el mapa</button>
     </div>
+    <div class="nextup"></div>
   </div>
-  ${walk}
 </article>`;
 }
 
-/* ---------- fotos ---------- */
-async function decryptPhotos() {
-  const all = [...new Set([...D.portada.slice(0, 3), ...S.flatMap(p => p.fotos.slice(0, 1)), ...D.portada, ...S.flatMap(p => p.fotos)])];
-  let k = 0;
-  const worker = async () => {
-    while (k < all.length) {
-      const f = all[k++];
-      try {
-        const url = URL.createObjectURL(new Blob([await openBin(f)], { type: 'image/jpeg' }));
-        for (const img of $$(`img[data-src="${CSS.escape(f)}"]`)) {
-          img.src = url;
-          const w = img.parentElement.querySelector('.wait');
-          if (w) w.remove();
-        }
-      } catch {}
-    }
-  };
-  await Promise.all([worker(), worker(), worker(), worker()]);
+function popupHTML(i) {
+  const p = S[i];
+  return `<b>${i + 1}. ${esc(p.n)}</b><br>${esc(p.hora)} – ${esc(p.fin)} · ${esc(p.dir)}<br><span class="pcd" data-pp="${i}">${esc(ppText(i, now()))}</span>
+    <div class="pact">${unl[i] ? `<button type="button" class="chip sm on" data-open="${i}">Abrir la parada</button>` : `${LOCK}<span>Se abre a las ${esc(p.hora)}</span>`}</div>`;
+}
+function ppText(i, t) {
+  const st = state(S[i], t);
+  return st === 'pend' ? `Empieza en ${dur(S[i].ta - t)}` : st === 'now' ? 'Estamos aquí' : 'Parada hecha';
 }
 
-function unlockPhotos() {
-  open = true;
-  confetti();
-  for (const car of $$('.car.locked')) {
-    car.classList.add('opening');
-    setTimeout(() => { car.classList.remove('locked', 'opening'); const l = $('.lockv', car); if (l) l.remove(); }, RM.matches ? 0 : 900);
+/* ---------- pantalla de cada bar (solo a partir de su hora) ---------- */
+function route() {
+  const m = location.hash.match(/^#parada-(\d+)$/);
+  const i = m ? +m[1] - 1 : -1;
+  if (i < 0 || !S[i]) { pushed = false; hideSheet(); return; }
+  if (!unl[i]) {
+    history.replaceState(null, '', location.pathname + location.search);
+    pushed = false; hideSheet(); lockedMsg(i);
+    return;
   }
-  decryptPhotos();
+  showSheet(i);
+}
+function go(i) {
+  if (!S[i]) return;
+  if (!unl[i]) { lockedMsg(i); return; }
+  const h = `#parada-${i + 1}`;
+  if (location.hash === h) return;
+  if (CUR >= 0) location.replace(h);
+  else { pushed = true; location.hash = h; }
+}
+function closeSheet() {
+  if (CUR < 0) return;
+  if (pushed) { pushed = false; history.back(); }
+  else { history.replaceState(null, '', location.pathname + location.search); hideSheet(); }
+}
+function showSheet(i) {
+  const was = CUR, sheet = $('#sheet'), body = $('#sheetbody');
+  CUR = i;
+  body.innerHTML = sheetHTML(i);
+  if (sheet.hidden) {
+    lastFocus = document.activeElement;
+    sheet.hidden = false;
+    document.documentElement.classList.add('noscroll');
+  } else if (!RM.matches && was !== i) {
+    body.animate([{ opacity: 0, transform: `translateX(${i > was ? 40 : -40}px)` }, { opacity: 1, transform: 'none' }], { duration: 450, easing: 'cubic-bezier(.2,.8,.2,1)' });
+  }
+  sheet.scrollTop = 0;
+  fillCar($('.car', body));
+  updSheet(now());
+  $('#back').focus({ preventScroll: true });
+}
+function hideSheet() {
+  const sheet = $('#sheet');
+  if (sheet.hidden) return;
+  sheet.hidden = true;
+  $('#sheetbody').innerHTML = '';
+  CUR = -1;
+  document.documentElement.classList.remove('noscroll');
+  if (lastFocus && document.contains(lastFocus)) lastFocus.focus({ preventScroll: true });
+}
+function updSheet(t) {
+  if (CUR < 0) return;
+  const i = CUR, p = S[i], L = S.length - 1, st = state(p, t);
+  const cd = $('#sheetbody [data-cd]');
+  if (cd) {
+    cd.className = 'cd' + (st === 'now' ? ' now' : '');
+    if (st === 'now') {
+      const k = Math.round(100 * (t - p.ta) / (p.tb - p.ta));
+      cd.innerHTML = i === L ? '<span>Estamos aquí</span><b>Hasta que el cuerpo aguante</b>' : `<span>Estamos aquí · nos movemos en</span><b>${dur(p.tb - t)}</b><span class="bar"><i style="width:${k}%"></i></span>`;
+    } else cd.innerHTML = '<span>Parada hecha</span><b>✓</b>';
+  }
+  $('#prev').disabled = i === 0;
+  $('#next').disabled = !(i < L && unl[i + 1]);
+  $('#pos').textContent = `${i + 1} / ${S.length}`;
+  const nu = $('#sheetbody .nextup');
+  if (!nu) return;
+  const q = S[i + 1];
+  if (!q) { if (nu.dataset.s !== 'end') { nu.dataset.s = 'end'; nu.innerHTML = '<span>Última parada. ¡Gracias por venir!</span>'; } return; }
+  if (unl[i + 1]) {
+    if (nu.dataset.s !== 'open') { nu.dataset.s = 'open'; nu.innerHTML = `<span>Siguiente: <b>${esc(q.n)}</b> a las ${esc(q.hora)}</span><button type="button" class="btn sm" data-open="${i + 1}">Ir a la parada ${i + 2} →</button>`; }
+  } else {
+    if (nu.dataset.s !== 'lock') { nu.dataset.s = 'lock'; nu.innerHTML = `${LOCK}<span>Siguiente parada: <b>${esc(q.n)}</b> a las ${esc(q.hora)}. Se abre <span data-nu></span>.</span>`; }
+    $('[data-nu]', nu).textContent = `en ${dur(q.ta - t)}`;
+  }
+}
+function lockedMsg(i) {
+  const p = S[i];
+  toast(`${LOCK}<span><b>${esc(p.n)}</b> se abre a las ${esc(p.hora)}, en ${dur(p.ta - now())}.</span>`);
+  const card = $(`#tl${i} .tl-card`);
+  if (card && !RM.matches) card.animate(SHAKE, { duration: 420 });
+  if (map && CUR < 0) flyToStop(i);
+}
+function onUnlock(i) {
+  const p = S[i];
+  if (i === 0) {
+    const hl = $('#hlock');
+    if (hl) { hl.classList.add('bye'); setTimeout(() => hl.remove(), 900); }
+    fillCar($('#herocar'));
+  }
+  p.fotos.forEach(f => photo(f).catch(() => {}));
+  confetti();
+  toast(`${UNLOCKED}<span><b>${esc(p.n)}</b> ya está abierta</span><button type="button" class="chip sm on" data-open="${i}">Abrir</button>`, 10000);
+  if (map && pins[i].isPopupOpen()) pins[i].setPopupContent(popupHTML(i));
 }
 
+/* ---------- fotos ---------- */
 function show(car, i) {
   const imgs = $$('img', car), n = imgs.length;
   if (!n) return;
@@ -283,17 +390,18 @@ function show(car, i) {
   car.dataset.i = i;
 }
 function rotate() {
-  if (!open || document.hidden) return;
-  for (const car of $$('.car:not(.locked)')) {
-    if (car.matches(':hover') && !car.classList.contains('hero')) continue;
-    show(car, +car.dataset.i + 1);
-  }
+  if (document.hidden) return;
+  const h = $('#herocar');
+  if (unl[0] && h && CUR < 0) show(h, +h.dataset.i + 1);
+  const c = CUR >= 0 && $('#sheetbody .car');
+  if (c && !c.matches(':hover')) show(c, +c.dataset.i + 1);
 }
 
 /* ---------- mapa ---------- */
 function initMap() {
   if (!window.L) { $('#map').innerHTML = '<div class="mapfail">No se ha podido cargar el mapa. Revisa la conexión y recarga la página.</div>'; return; }
-  map = L.map('map', { scrollWheelZoom: false });
+  map = L.map('map', { scrollWheelZoom: false, zoomControl: false });
+  L.control.zoom({ position: 'topright' }).addTo(map);
   L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
     maxZoom: 19,
     attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
@@ -304,10 +412,27 @@ function initMap() {
   pins = S.map((p, i) => L.marker([p.lat, p.lng], {
     icon: L.divIcon({ className: 'pin' + (i === S.length - 1 ? ' roof' : ''), html: `<span>${i + 1}</span>`, iconSize: [36, 36], iconAnchor: [18 - ((p.off && p.off[0]) || 0), 18 - ((p.off && p.off[1]) || 0)] }),
     title: p.n, keyboard: true
-  }).addTo(map).bindPopup(`<b>${i + 1}. ${esc(p.n)}</b><br>${esc(p.hora)} – ${esc(p.fin)} · ${esc(p.dir)}<br><span class="pcd" data-pp="${i}"></span><br><a href="#p${i}">Ver la parada</a>`));
+  }).addTo(map).bindPopup(() => popupHTML(i), { maxWidth: 260, autoPan: false }));
   me = L.marker(ll[0], { icon: L.divIcon({ className: 'me', html: '<i></i><b>Nosotros</b>', iconSize: [20, 20], iconAnchor: [10, 10] }), interactive: false, zIndexOffset: 1000 }).addTo(map);
-  map.fitBounds(L.latLngBounds(ll), { padding: [44, 44] });
-  map.on('popupopen', tick);
+  fitAll();
+}
+function fitAll() {
+  if (!map) return;
+  const wide = innerWidth > 700;
+  map.fitBounds(L.latLngBounds(S.map(p => [p.lat, p.lng])), wide ? { paddingTopLeft: [Math.min(400, innerWidth * .32), 60], paddingBottomRight: [50, 50] } : { padding: [40, 40] });
+}
+function flyToStop(i) {
+  if (!map) return;
+  // deja la parada a la derecha de la cuenta atrás y con sitio para la ventanita
+  const z = 17, wide = innerWidth > 700;
+  const c = map.unproject(map.project([S[i].lat, S[i].lng], z).subtract([wide ? 170 : 0, wide ? 90 : 70]), z);
+  map.flyTo(c, z, { duration: .8 });
+  map.once('moveend', () => pins[i].openPopup());
+}
+function focusPin(i) {
+  if (!map) return;
+  $('.stage').scrollIntoView({ behavior: RM.matches ? 'auto' : 'smooth', block: 'start' });
+  flyToStop(i);
 }
 
 function setLive(on) {
@@ -315,44 +440,42 @@ function setLive(on) {
   $('#now').classList.toggle('on', on);
   if (on) playing = 0;
 }
-
-function placeAt(m, follow) {
+function placeAt(m) {
   const t = $('#t');
   t.value = Math.max(+t.min, Math.min(+t.max, Math.round(m)));
-  $('#tlabel').textContent = hm(((m % 1440) + 1440) % 1440);
+  $('#tlabel').textContent = m >= 0 && m < 1440 ? hm(m) : '--:--';
   const w = where(m);
   $('#where').textContent = (mode === 'live' ? 'Ahora mismo: ' : `A las ${hm(m)}: `) + w.txt;
   if (!map) return;
   me.setLatLng(w.ll);
   pins.forEach((pn, i) => { const el = pn.getElement(); if (el) el.classList.toggle('on', i === w.i); });
-  if (follow) map.panTo(w.ll, { animate: true });
-}
-
-function focusStop(i) {
-  setLive(false);
-  placeAt(S[i].a + 10, false);
-  if (map) { map.flyTo([S[i].lat, S[i].lng], 17, { duration: .8 }); pins[i].openPopup(); }
-  $('#mapa').scrollIntoView({ behavior: RM.matches ? 'auto' : 'smooth' });
 }
 
 function bind() {
   document.addEventListener('click', e => {
-    const go = e.target.closest('[data-go]');
-    if (go) { focusStop(+go.dataset.go); return; }
+    const o = e.target.closest('[data-open]');
+    if (o) { e.preventDefault(); go(+o.dataset.open); return; }
+    const mp = e.target.closest('[data-map]');
+    if (mp) { const i = +mp.dataset.map; closeSheet(); setTimeout(() => focusPin(i), 80); return; }
     const nav = e.target.closest('.car .nav');
     if (nav) { const car = nav.closest('.car'); show(car, +car.dataset.i + (nav.classList.contains('next') ? 1 : -1)); }
   });
-  $('#t').addEventListener('input', e => { setLive(false); placeAt(+e.target.value, false); });
+  $('#back').addEventListener('click', closeSheet);
+  $('#prev').addEventListener('click', () => go(CUR - 1));
+  $('#next').addEventListener('click', () => go(CUR + 1));
+  addEventListener('hashchange', route);
+  addEventListener('keydown', e => { if (e.key === 'Escape' && CUR >= 0) closeSheet(); });
+  $('#t').addEventListener('input', e => { setLive(false); placeAt(+e.target.value); });
   $('#t').addEventListener('pointerdown', () => { playing = 0; });
-  $('#now').addEventListener('click', () => { setLive(true); tick(); if (map) map.fitBounds(L.latLngBounds(S.map(p => [p.lat, p.lng])), { padding: [44, 44] }); });
+  $('#now').addEventListener('click', () => { setLive(true); tick(); fitAll(); });
   $('#play').addEventListener('click', () => {
     setLive(false);
-    const t0 = performance.now(), from = S[0].a - 15, to = S[S.length - 1].a + 40, len = 24000, id = ++playing;
-    if (map) map.fitBounds(L.latLngBounds(S.map(p => [p.lat, p.lng])), { padding: [44, 44] });
+    const t0 = performance.now(), from = S[0].a - 15, to = S[S.length - 1].a + 40, len = 26000, id = ++playing;
+    fitAll();
     const step = ts => {
       if (id !== playing) return;
       const k = Math.min(1, (ts - t0) / len);
-      placeAt(from + (to - from) * k, false);
+      placeAt(from + (to - from) * k);
       if (k < 1) requestAnimationFrame(step);
     };
     requestAnimationFrame(step);
@@ -360,7 +483,9 @@ function bind() {
 }
 
 /* ---------- cada segundo ---------- */
-function clock(ms) {
+function clock(label, ms) {
+  const lab = $('#clabel');
+  if (lab.textContent !== label) lab.textContent = label;
   const el = $('#clock');
   if (ms == null) { el.innerHTML = ''; prevClock = []; return; }
   const p = parts(ms), vis = p[0][0] > 0 ? p : p.slice(1);
@@ -379,42 +504,43 @@ function clock(ms) {
 function tick() {
   if (!S.length) return;
   const t = now(), L = S.length - 1;
-  if (!open && t >= UNLOCK) unlockPhotos();
-  if (!open) for (const e of $$('[data-lockcd]')) e.textContent = `en ${dur(UNLOCK - t)}`;
+  S.forEach((p, i) => { if (!unl[i] && t >= p.ta) { unl[i] = true; onUnlock(i); } });
 
-  const cur = S.findIndex(p => state(p, t) === 'now');
+  /* cabecera y cuenta atrás junto al mapa */
+  const cur = S.findIndex(p => t >= p.ta && t < p.tb);
   const nxt = S.findIndex(p => p.ta > t);
-  let sub;
-  if (t < S[0].ta) sub = `Faltan para empezar en ${S[0].n} a las ${S[0].hora}.`;
-  else if (cur === L) sub = `Última parada: ${S[L].n}. Disfrutad del atardecer.`;
-  else if (cur >= 0) sub = `Ahora en ${S[cur].n}. Siguiente: ${S[nxt].n} a las ${S[nxt].hora}.`;
-  else if (nxt >= 0) sub = `De camino a ${S[nxt].n}, que empieza a las ${S[nxt].hora}.`;
-  else sub = 'Ruta completada. ¡Hasta la próxima!';
+  let sub, label, target = null;
+  if (t < S[0].ta) { sub = `Primera parada: ${S[0].n} a las ${S[0].hora}.`; label = 'Empezamos en'; target = S[0].ta; }
+  else if (cur === L) { sub = `Última parada: ${S[L].n}. A disfrutar del atardecer.`; label = `Estamos en ${S[L].n}`; }
+  else if (cur >= 0) { sub = `Estamos en ${S[cur].n}. Siguiente: ${S[cur + 1].n} a las ${S[cur + 1].hora}.`; label = `Nos movemos a ${S[cur + 1].n} en`; target = S[cur].tb; }
+  else if (nxt >= 0) { sub = `De camino a ${S[nxt].n}.`; label = `Llegamos a ${S[nxt].n} en`; target = S[nxt].ta; }
+  else { sub = 'Ruta completada. ¡Hasta la próxima!'; label = 'Ruta completada'; }
   $('#hsub').textContent = sub;
-  clock(nxt >= 0 ? S[nxt].ta - t : null);
+  clock(label, target == null ? null : target - t);
 
+  /* horario */
   S.forEach((p, i) => {
-    const st = state(p, t), last = i === L;
-    const pc = $(`[data-pc="${i}"]`);
-    if (pc) {
-      pc.textContent = st === 'pend' ? `en ${dur(p.ta - t)}` : st === 'now' ? (last ? 'aquí ahora' : `aquí · quedan ${dur(p.tb - t)}`) : 'hecho';
-      pc.closest('.pill').className = `pill ${st}${last ? ' roof' : ''}`;
+    const st = state(p, t), li = $(`#tl${i}`);
+    if (li) {
+      li.classList.toggle('locked', st === 'pend');
+      li.classList.toggle('now', st === 'now');
+      li.classList.toggle('done', st === 'done');
+      const h = tlState(i, t);
+      if (lastSt[i] !== h) { $(`#st${i}`).innerHTML = h; lastSt[i] = h; }
+      const bar = $('.bar', li);
+      bar.hidden = !(st === 'now' && i < L);
+      if (!bar.hidden) bar.firstElementChild.style.width = `${Math.round(100 * (t - p.ta) / (p.tb - p.ta))}%`;
     }
-    const card = $(`#p${i}`);
-    if (card) card.classList.toggle('live', st === 'now');
-    const cd = $(`[data-cd="${i}"]`);
-    if (cd) {
-      cd.className = 'cd' + (st === 'now' ? ' now' : '');
-      if (st === 'pend') cd.innerHTML = `<span>Empieza en</span><b>${dur(p.ta - t)}</b>`;
-      else if (st === 'now') {
-        const k = Math.round(100 * (t - p.ta) / (p.tb - p.ta));
-        cd.innerHTML = last ? '<span>Estamos aquí</span><b>Hasta que el cuerpo aguante</b>' : `<span>Estamos aquí · quedan</span><b>${dur(p.tb - t)}</b><div class="bar"><i style="width:${k}%"></i></div>`;
-      } else cd.innerHTML = '<span>Parada hecha</span><b>✓</b>';
+    const mv = $(`#mv${i}`);
+    if (mv) {
+      const q = S[i + 1];
+      mv.classList.toggle('now', t >= p.tb && t < q.ta);
+      mv.classList.toggle('done', t >= q.ta);
     }
-    const pp = $(`[data-pp="${i}"]`);
-    if (pp) pp.textContent = st === 'pend' ? `Empieza en ${dur(p.ta - t)}` : st === 'now' ? 'Estamos aquí' : 'Parada hecha';
   });
 
-  if (mode === 'live') placeAt((t - M0) / 6e4, false);
+  updSheet(t);
+  for (const e of $$('[data-pp]')) e.textContent = ppText(+e.dataset.pp, t);
+  if (mode === 'live') placeAt((t - M0) / 6e4);
 }
 }

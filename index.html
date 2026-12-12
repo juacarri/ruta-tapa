@@ -33,59 +33,69 @@
 </section>
 
 <div id="app" hidden>
-  <header id="hero">
+  <header id="top">
     <div class="car hero" id="herocar"></div>
     <div class="shade"></div>
-    <div class="hin" id="hin">
+    <div class="topin">
       <p id="hfecha" class="badge"></p>
       <h1 id="htit" class="grad big">Ruta de la tapa</h1>
       <p id="hsub"></p>
-      <div id="clock" class="clock"></div>
     </div>
-    <div class="scrollcue" aria-hidden="true"><span></span></div>
   </header>
+
+  <main id="home" class="band">
+    <div class="in grid">
+      <section class="stage reveal" aria-labelledby="maptit">
+        <div class="mapwrap">
+          <div id="map" role="region" aria-label="Mapa de la ruta"></div>
+          <div class="countbox">
+            <h2 id="maptit" class="ctit">¿Dónde estaremos?</h2>
+            <p id="clabel" class="clabel"></p>
+            <div id="clock" class="clock"></div>
+            <p id="where" class="where"></p>
+          </div>
+        </div>
+        <div class="timebar glass">
+          <output id="tlabel" for="t">12:00</output>
+          <input id="t" type="range" min="690" max="1200" step="1" value="720" aria-label="Hora del día">
+          <div class="tbtns">
+            <button id="now" class="chip on" type="button">Ahora</button>
+            <button id="play" class="chip" type="button">Reproducir el día</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="plan reveal" aria-labelledby="plantit">
+        <div class="planhead">
+          <h2 id="plantit"><span class="grad">Horario</span></h2>
+          <p>45 min en cada bar · 15 min para movernos. Cada bar se abre a su hora.</p>
+        </div>
+        <ol id="timeline"></ol>
+      </section>
+    </div>
+  </main>
 
   <div class="marquee" aria-hidden="true"><div class="track" id="mq"></div></div>
 
-  <nav id="pills" aria-label="Cuenta atrás de cada parada"></nav>
-
-  <section id="mapa" class="band">
-    <div class="in">
-      <h2 class="reveal"><span class="grad">¿Dónde estaremos?</span></h2>
-      <p class="lead reveal" id="where">Mueve la hora y verás dónde está el grupo.</p>
-      <div class="mapwrap reveal"><div id="map" role="region" aria-label="Mapa de la ruta"></div></div>
-      <div class="timebar glass reveal">
-        <output id="tlabel" for="t">12:00</output>
-        <input id="t" type="range" min="690" max="1200" step="1" value="720" aria-label="Hora del día">
-        <div class="tbtns">
-          <button id="now" class="chip" type="button">Ahora</button>
-          <button id="play" class="chip" type="button">Reproducir el día</button>
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <section id="paradas" class="band">
-    <div class="in">
-      <h2 class="reveal"><span class="grad">Las paradas</span></h2>
-      <div id="stops"></div>
-    </div>
-  </section>
-
-  <section id="antes" class="band">
-    <div class="in">
-      <h2 class="reveal"><span class="grad">Antes del domingo</span></h2>
-      <ul id="todo"></ul>
-    </div>
-  </section>
-
   <footer class="band">
     <div class="in">
-      <p id="src"></p>
       <button id="out" class="chip" type="button">Salir</button>
     </div>
   </footer>
 </div>
+
+<div id="sheet" hidden role="dialog" aria-modal="true" aria-labelledby="sheettit">
+  <div class="sheetbar">
+    <button id="back" class="chip" type="button">← Ruta</button>
+    <div class="sheetnav">
+      <button id="prev" class="chip icon" type="button" aria-label="Parada anterior">‹</button>
+      <span id="pos" class="pos"></span>
+      <button id="next" class="chip icon" type="button" aria-label="Parada siguiente">›</button>
+    </div>
+  </div>
+  <div id="sheetbody"></div>
+</div>
+<div id="toast" role="status" aria-live="polite"></div>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="app.js"></script>
