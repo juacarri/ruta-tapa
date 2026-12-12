@@ -16,8 +16,7 @@ const SHAKE = [{ transform: 'translateX(0)' }, { transform: 'translateX(-10px)' 
 let KEY = null, V = '', D = null, S = [], M0 = 0, OFF = 0, unl = [];
 let map = null, me = null, pins = [], mode = 'live', playing = 0, prevClock = [];
 let CUR = -1, pushed = false, lastFocus = null, toastT = 0, lastTick = 0, ring = false;
-let AC = null, soundOn = true;
-try { soundOn = localStorage.getItem('ruta-sonido') !== '0'; } catch {}
+let AC = null;
 const lastSt = [];
 const BLOB = new Map();
 
@@ -60,7 +59,7 @@ const msg = (t, err) => { const m = $('#msg'); m.textContent = t; m.className = 
 
 $('#login').addEventListener('submit', async e => {
   e.preventDefault();
-  if (soundOn) audio(); // el clic de entrar permite al navegador reproducir el aviso más tarde
+  audio(); // el clic de entrar permite al navegador reproducir el aviso más tarde
   if (!window.crypto || !crypto.subtle) { msg('Este navegador no puede abrir la web. Prueba con Chrome, Safari o Firefox actualizados.', 1); return; }
   const btn = $('#go'); btn.disabled = true; msg('Comprobando…');
   try {
@@ -200,23 +199,15 @@ function trainSound(ac, dest, t0) {
   whistle(ac, out, nb, t0 + 1.8, 1.0); // …chuuu
   return 2.9;
 }
-function chuchu() {
-  if (!soundOn) return;
+let rang = 0;
+function chuchu(vib = true) {
   const ac = audio();
   if (ac) trainSound(ac, ac.destination, ac.currentTime + .05);
-  if (navigator.vibrate) navigator.vibrate([250, 120, 250, 120, 600]);
-  const b = $('#snd');
-  if (b) { b.classList.remove('ring'); void b.offsetWidth; b.classList.add('ring'); }
+  const tocado = !navigator.userActivation || navigator.userActivation.hasBeenActive;
+  if (vib && tocado && navigator.vibrate) navigator.vibrate([250, 120, 250, 120, 600]);
+  rang++;
 }
-const SPK_ON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4z" fill="currentColor"/><path d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
-const SPK_OFF = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4z" fill="currentColor"/><path d="M16.5 9.5l5 5m0-5l-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
-function sndUI() {
-  const b = $('#snd');
-  b.setAttribute('aria-pressed', String(soundOn));
-  b.innerHTML = `${soundOn ? SPK_ON : SPK_OFF}<span>Aviso de tren</span>`;
-  b.title = soundOn ? 'Sonará un «chu chu» al empezar y al cambiar de bar. Toca para silenciarlo.' : 'Aviso silenciado. Toca para activarlo.';
-}
-if (LOCAL) window.rutaTest = { trainSound };
+if (LOCAL) window.rutaTest = { trainSound, rang: () => rang };
 
 function toast(html, ms = 4500) {
   const el = $('#toast');
@@ -274,8 +265,6 @@ function start() {
   if (mm) OFF = M0 + (+mm[1] * 60 + +mm[2]) * 6e4 - Date.now();
   unl = S.map(p => now() >= p.ta);
   lastTick = now();
-  $('#snd').hidden = false;
-  sndUI();
 
   $('#lock').hidden = true;
   $('#app').hidden = false;
@@ -285,7 +274,6 @@ function start() {
   $('#htit').textContent = D.titulo;
 
   $('#herocar').outerHTML = carHTML(D.portada, 'hero', 'herocar', false);
-  if (!unl[0]) $('#top').insertAdjacentHTML('beforeend', `<div class="hlock" id="hlock">${LOCK}<span>Fotos a partir de las ${esc(S[0].hora)} del domingo</span></div>`);
   $('#timeline').innerHTML = timelineHTML();
   const names = S.map(p => p.n);
   const run = [...names, ...names].map((n, i) => `<span class="${i % 2 ? '' : 'f'}">${esc(n)}</span><span class="dot">✦</span>`).join('');
@@ -295,6 +283,7 @@ function start() {
   bind();
   effects();
   tick();
+  fitAll(); // otra vez, ya con la cuenta atrás dibujada y el recuadro a su altura final
   setInterval(tick, 1000);
   setInterval(rotate, 3000);
   if (unl[0]) fillCar($('#herocar'));
@@ -449,11 +438,7 @@ function lockedMsg(i) {
 }
 function onUnlock(i) {
   const p = S[i];
-  if (i === 0) {
-    const hl = $('#hlock');
-    if (hl) { hl.classList.add('bye'); setTimeout(() => hl.remove(), 900); }
-    fillCar($('#herocar'));
-  }
+  if (i === 0) fillCar($('#herocar'));
   p.fotos.forEach(f => photo(f).catch(() => {}));
   confetti();
   ring = true;
@@ -479,6 +464,17 @@ function rotate() {
 }
 
 /* ---------- mapa ---------- */
+// hacia dónde sale, junto a cada número, lo que falta para que se abra (r, l, t, b), para que no se pisen
+const PIN_LAB = ['r', 't', 'r', 'l', 'l', 'r'];
+function pinCounts(t) {
+  pins.forEach((pn, i) => {
+    const em = pn.getElement() && pn.getElement().querySelector('em');
+    if (!em) return;
+    if (unl[i]) { em.remove(); return; }
+    const txt = durShort(S[i].ta - t);
+    if (em.lastChild.textContent !== txt) em.lastChild.textContent = txt;
+  });
+}
 function initMap() {
   if (!window.L) { $('#map').innerHTML = '<div class="mapfail">No se ha podido cargar el mapa. Revisa la conexión y recarga la página.</div>'; return; }
   map = L.map('map', { scrollWheelZoom: false, zoomControl: false });
@@ -491,7 +487,7 @@ function initMap() {
   L.polyline(ll, { className: 'route-glow', interactive: false }).addTo(map);
   L.polyline(ll, { className: 'route', interactive: false }).addTo(map);
   pins = S.map((p, i) => L.marker([p.lat, p.lng], {
-    icon: L.divIcon({ className: 'pin' + (i === S.length - 1 ? ' roof' : ''), html: `<span>${i + 1}</span>`, iconSize: [36, 36], iconAnchor: [18 - ((p.off && p.off[0]) || 0), 18 - ((p.off && p.off[1]) || 0)] }),
+    icon: L.divIcon({ className: 'pin' + (i === S.length - 1 ? ' roof' : ''), html: `<span>${i + 1}</span>${unl[i] ? '' : `<em class="${PIN_LAB[i] || 'r'}">${LOCK}<i></i></em>`}`, iconSize: [36, 36], iconAnchor: [18 - ((p.off && p.off[0]) || 0), 18 - ((p.off && p.off[1]) || 0)] }),
     title: p.n, keyboard: true
   }).addTo(map).bindPopup(() => popupHTML(i), { maxWidth: 260, autoPan: false }));
   me = L.marker(ll[0], { icon: L.divIcon({ className: 'me', html: '<i></i><b>Nosotros</b>', iconSize: [20, 20], iconAnchor: [10, 10] }), interactive: false, zIndexOffset: 1000 }).addTo(map);
@@ -499,8 +495,10 @@ function initMap() {
 }
 function fitAll() {
   if (!map) return;
-  const wide = innerWidth > 700;
-  map.fitBounds(L.latLngBounds(S.map(p => [p.lat, p.lng])), wide ? { paddingTopLeft: [Math.min(400, innerWidth * .32), 60], paddingBottomRight: [50, 50] } : { padding: [40, 40] });
+  const wide = innerWidth > 700, cb = $('.countbox');
+  // la ruta queda debajo del recuadro de la cuenta atrás, con sitio a los lados para lo que falta de cada número
+  const top = wide && cb ? cb.offsetTop + cb.offsetHeight + 35 : 45;
+  map.fitBounds(L.latLngBounds(S.map(p => [p.lat, p.lng])), { paddingTopLeft: [wide ? 110 : 85, top], paddingBottomRight: [wide ? 110 : 85, 35] });
 }
 function flyToStop(i) {
   if (!map) return;
@@ -519,7 +517,12 @@ function focusPin(i) {
 function setLive(on) {
   mode = on ? 'live' : 'manual';
   $('#now').classList.toggle('on', on);
-  if (on) playing = 0;
+  if (on) { playing = 0; playUI(false); }
+}
+function playUI(on) {
+  const b = $('#play');
+  b.classList.toggle('on', on);
+  b.textContent = on ? 'Parar' : 'Reproducir el día';
 }
 function placeAt(m) {
   const t = $('#t');
@@ -541,13 +544,7 @@ function bind() {
     const nav = e.target.closest('.car .nav');
     if (nav) { const car = nav.closest('.car'); show(car, +car.dataset.i + (nav.classList.contains('next') ? 1 : -1)); }
   });
-  $('#snd').addEventListener('click', () => {
-    soundOn = !soundOn;
-    try { localStorage.setItem('ruta-sonido', soundOn ? '1' : '0'); } catch {}
-    sndUI();
-    if (soundOn) chuchu(); // así se oye cómo suena y el navegador queda autorizado
-  });
-  const prime = () => { if (soundOn) audio(); };
+  const prime = () => audio(); // el navegador solo deja sonar después de un toque
   addEventListener('pointerdown', prime, { once: true });
   addEventListener('keydown', prime, { once: true });
   $('#back').addEventListener('click', closeSheet);
@@ -556,17 +553,38 @@ function bind() {
   addEventListener('hashchange', route);
   addEventListener('keydown', e => { if (e.key === 'Escape' && CUR >= 0) closeSheet(); });
   $('#t').addEventListener('input', e => { setLive(false); placeAt(+e.target.value); });
-  $('#t').addEventListener('pointerdown', () => { playing = 0; });
+  $('#t').addEventListener('pointerdown', () => { playing = 0; playUI(false); });
   $('#now').addEventListener('click', () => { setLive(true); tick(); fitAll(); });
   $('#play').addEventListener('click', () => {
+    if (playing) { playing = 0; playUI(false); return; } // segundo toque: parar
     setLive(false);
-    const t0 = performance.now(), from = S[0].a - 15, to = S[S.length - 1].a + 40, len = 26000, id = ++playing;
+    audio();
+    // el día pasa en ~24 s y se para ~2 s en cada aviso para que suene el tren
+    const L = S.length - 1, from = S[0].a - 15, to = S[L].a + 40, MOVE = 24000, HOLD = 2200, id = ++playing;
+    const rate = (to - from) / MOVE, ev = [];
+    S.forEach((p, i) => {
+      ev.push({ m: p.a, txt: i === 0 ? `Empezamos la ruta en <b>${esc(p.n)}</b>` : `Llegamos a <b>${esc(p.n)}</b>` });
+      if (i < L) ev.push({ m: p.b, txt: `Hora de movernos a <b>${esc(S[i + 1].n)}</b>` });
+    });
+    ev.sort((a, b) => a.m - b.m);
+    let m = from, k = 0, last = performance.now(), hold = 0;
+    playUI(true);
     fitAll();
+    placeAt(m);
     const step = ts => {
       if (id !== playing) return;
-      const k = Math.min(1, (ts - t0) / len);
-      placeAt(from + (to - from) * k);
-      if (k < 1) requestAnimationFrame(step);
+      const dt = Math.min(100, ts - last); last = ts;
+      if (ts < hold) { requestAnimationFrame(step); return; }
+      m = Math.min(to, m + dt * rate);
+      if (k < ev.length && m >= ev[k].m) {
+        m = ev[k].m;
+        chuchu(false);
+        toast(`<span class="tren" aria-hidden="true">🚂</span><span><b>${hm(m)} · ¡Chu chu!</b> ${ev[k].txt}.</span>`, HOLD + 500);
+        hold = ts + HOLD; k++;
+      }
+      placeAt(m);
+      if (m < to || ts < hold) requestAnimationFrame(step);
+      else { playing = 0; playUI(false); }
     };
     requestAnimationFrame(step);
   });
@@ -641,6 +659,7 @@ function tick() {
 
   updSheet(t);
   for (const e of $$('[data-pp]')) e.textContent = ppText(+e.dataset.pp, t);
+  if (map) pinCounts(t);
   if (mode === 'live') placeAt((t - M0) / 6e4);
 }
 }

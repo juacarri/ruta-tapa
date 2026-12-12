@@ -73,9 +73,6 @@ button,input{font:inherit;color:inherit}
 .topin{width:100%;max-width:1340px;margin:0 auto;padding:clamp(28px,4vw,48px) max(4vw,16px) 6px;will-change:transform}
 .big{font-size:clamp(40px,7vw,88px);margin:12px 0 6px}
 #hsub{margin:0;font-size:clamp(16px,2vw,20px);color:#e9e6f5;max-width:40em}
-.hlock{position:absolute;top:16px;right:16px;z-index:2;display:flex;align-items:center;gap:8px;padding:8px 14px;border-radius:999px;font-size:13px;font-weight:600;background:rgba(7,7,12,.5);border:1px solid var(--line);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);transition:opacity .8s,transform .8s}
-.hlock svg{width:18px;height:18px;flex:none;animation:bob 2.4s ease-in-out infinite}
-.hlock.bye{opacity:0;transform:translateY(-20px) scale(.9)}
 @keyframes bob{50%{transform:translateY(-3px) rotate(-8deg)}}
 
 /* portada: mapa + cuenta atrás + horario */
@@ -115,6 +112,14 @@ button,input{font:inherit;color:inherit}
 .pin span{display:grid;place-items:center;width:36px;height:36px;border-radius:50%;font:700 15px var(--disp);color:#0b0b10;background:var(--grad);border:2px solid rgba(255,255,255,.85);box-shadow:0 0 18px -2px var(--c1);transition:transform .3s}
 .pin.roof span{background:linear-gradient(135deg,var(--c3),var(--c4));color:#fff;box-shadow:0 0 18px -2px var(--c3)}
 .pin.on span{transform:scale(1.25);animation:glow 1.6s ease-in-out infinite}
+/* lo que falta para que se abra cada bar, junto a su número */
+.pin em{position:absolute;display:flex;align-items:center;gap:4px;padding:3px 8px 3px 6px;border-radius:999px;white-space:nowrap;font:700 12px/1.2 var(--sans,Inter,system-ui,sans-serif);font-style:normal;color:#fff;background:rgba(10,10,16,.86);border:1px solid rgba(255,255,255,.22);box-shadow:0 6px 18px -6px #000;pointer-events:none}
+.pin em svg{width:12px;height:12px;flex:none;color:var(--c2)}
+.pin em i{font-style:normal;font-variant-numeric:tabular-nums}
+.pin em.r{left:calc(100% + 5px);top:50%;transform:translateY(-50%)}
+.pin em.l{right:calc(100% + 5px);top:50%;transform:translateY(-50%)}
+.pin em.t{bottom:calc(100% + 5px);left:50%;transform:translateX(-50%)}
+.pin em.b{top:calc(100% + 5px);left:50%;transform:translateX(-50%)}
 @keyframes glow{50%{box-shadow:0 0 34px 6px var(--c2)}}
 .me{background:none;border:0}
 .me i{position:absolute;left:50%;top:50%;width:20px;height:20px;margin:-10px 0 0 -10px;border-radius:50%;background:#fff;box-shadow:0 0 0 4px var(--c3),0 0 0 0 rgba(46,230,214,.7);animation:ping 1.8s infinite}
@@ -234,22 +239,11 @@ dt{color:var(--mute)}dd{margin:0}
 @keyframes sk{to{background-position:-150% 0}}
 
 /* aviso flotante */
-#toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));z-index:3000;display:flex;align-items:center;gap:12px;width:max-content;max-width:min(92vw,560px);padding:12px 14px 12px 16px;border-radius:18px;background:rgba(22,22,32,.94);border:1px solid var(--line);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);box-shadow:0 20px 60px -20px #000;transform:translate(-50%,160%);transition:transform .5s cubic-bezier(.2,.9,.3,1.2);pointer-events:none}
+#toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));z-index:3000;display:flex;align-items:center;gap:12px;width:max-content;max-width:min(92vw,560px);padding:12px 14px 12px 16px;border-radius:18px;background:rgba(22,22,32,.94);border:1px solid var(--line);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);box-shadow:0 20px 60px -20px #000;transform:translate(-50%,calc(100% + 80px));transition:transform .5s cubic-bezier(.2,.9,.3,1.2);pointer-events:none}
 #toast.on{transform:translate(-50%,0);pointer-events:auto}
 #toast svg{width:22px;height:22px;flex:none;color:var(--c2)}
 #toast .tren{font-size:28px;line-height:1;animation:choo .6s ease-in-out 3}
 @keyframes choo{50%{transform:translateX(6px) rotate(-6deg)}}
-
-/* botón del aviso de tren */
-.sndbtn{position:fixed;right:max(16px,env(safe-area-inset-right));bottom:calc(16px + env(safe-area-inset-bottom));z-index:2700;display:flex;align-items:center;gap:8px;min-height:48px;padding:0 16px 0 12px;border-radius:999px;border:2px solid var(--line);background:rgba(18,18,27,.88);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);font-weight:600;font-size:14px;cursor:pointer;box-shadow:0 14px 40px -16px #000;transition:transform .2s,border-color .2s,color .2s}
-.sndbtn:hover{transform:translateY(-2px)}
-.sndbtn svg{width:22px;height:22px;flex:none}
-.sndbtn[aria-pressed="true"]{border-color:transparent;background:linear-gradient(#15121c,#15121c) padding-box,conic-gradient(from var(--a),var(--c1),var(--c2),var(--c3),var(--c1)) border-box;animation:spin 4s linear infinite}
-.sndbtn[aria-pressed="false"]{color:var(--mute)}
-.sndbtn.ring svg{animation:wiggle .45s ease-in-out 6}
-@keyframes wiggle{25%{transform:rotate(-16deg)}75%{transform:rotate(16deg)}}
-@media(max-width:700px){#toast{bottom:calc(78px + env(safe-area-inset-bottom))}}
-
 /* cinta de nombres */
 .marquee{overflow:hidden;padding:20px 0;border-block:1px solid var(--line);background:rgba(7,7,12,.55)}
 .track{display:flex;align-items:center;width:max-content;animation:mq 40s linear infinite}
