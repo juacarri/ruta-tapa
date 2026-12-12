@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#07070c">
+<meta name="color-scheme" content="dark">
+<title>Ruta de la tapa</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Unbounded:wght@500;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="aurora" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+<div class="grain" aria-hidden="true"></div>
+<div id="progress" aria-hidden="true"></div>
+
+<section id="lock">
+  <form id="login" class="glass" autocomplete="on">
+    <div class="badge">Domingo 20 · València</div>
+    <h1 class="grad">Ruta de la tapa</h1>
+    <p>Web privada. Escribe la contraseña para entrar.</p>
+    <label for="pw">Contraseña</label>
+    <div class="field">
+      <input id="pw" name="password" type="password" autocomplete="current-password" autocapitalize="none" spellcheck="false" required>
+    </div>
+    <button id="go" class="btn" type="submit"><span>Entrar</span></button>
+    <p id="msg" role="status" aria-live="polite"></p>
+  </form>
+</section>
+
+<div id="app" hidden>
+  <header id="hero">
+    <div class="car hero" id="herocar"></div>
+    <div class="shade"></div>
+    <div class="hin" id="hin">
+      <p id="hfecha" class="badge"></p>
+      <h1 id="htit" class="grad big">Ruta de la tapa</h1>
+      <p id="hsub"></p>
+      <div id="clock" class="clock"></div>
+    </div>
+    <div class="scrollcue" aria-hidden="true"><span></span></div>
+  </header>
+
+  <div class="marquee" aria-hidden="true"><div class="track" id="mq"></div></div>
+
+  <nav id="pills" aria-label="Cuenta atrás de cada parada"></nav>
+
+  <section id="mapa" class="band">
+    <div class="in">
+      <h2 class="reveal"><span class="grad">¿Dónde estaremos?</span></h2>
+      <p class="lead reveal" id="where">Mueve la hora y verás dónde está el grupo.</p>
+      <div class="mapwrap reveal"><div id="map" role="region" aria-label="Mapa de la ruta"></div></div>
+      <div class="timebar glass reveal">
+        <output id="tlabel" for="t">12:00</output>
+        <input id="t" type="range" min="690" max="1200" step="1" value="720" aria-label="Hora del día">
+        <div class="tbtns">
+          <button id="now" class="chip" type="button">Ahora</button>
+          <button id="play" class="chip" type="button">Reproducir el día</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="paradas" class="band">
+    <div class="in">
+      <h2 class="reveal"><span class="grad">Las paradas</span></h2>
+      <div id="stops"></div>
+    </div>
+  </section>
+
+  <section id="antes" class="band">
+    <div class="in">
+      <h2 class="reveal"><span class="grad">Antes del domingo</span></h2>
+      <ul id="todo"></ul>
+    </div>
+  </section>
+
+  <footer class="band">
+    <div class="in">
+      <p id="src"></p>
+      <button id="out" class="chip" type="button">Salir</button>
+    </div>
+  </footer>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
