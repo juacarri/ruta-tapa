@@ -15,7 +15,9 @@ const SHAKE = [{ transform: 'translateX(0)' }, { transform: 'translateX(-10px)' 
 
 let KEY = null, V = '', D = null, S = [], M0 = 0, OFF = 0, unl = [];
 let map = null, me = null, pins = [], mode = 'live', playing = 0, prevClock = [];
-let CUR = -1, pushed = false, lastFocus = null, toastT = 0;
+let CUR = -1, pushed = false, lastFocus = null, toastT = 0, lastTick = 0, ring = false;
+let AC = null, soundOn = true;
+try { soundOn = localStorage.getItem('ruta-sonido') !== '0'; } catch {}
 const lastSt = [];
 const BLOB = new Map();
 
@@ -58,6 +60,7 @@ const msg = (t, err) => { const m = $('#msg'); m.textContent = t; m.className = 
 
 $('#login').addEventListener('submit', async e => {
   e.preventDefault();
+  if (soundOn) audio(); // el clic de entrar permite al navegador reproducir el aviso más tarde
   if (!window.crypto || !crypto.subtle) { msg('Este navegador no puede abrir la web. Prueba con Chrome, Safari o Firefox actualizados.', 1); return; }
   const btn = $('#go'); btn.disabled = true; msg('Comprobando…');
   try {
@@ -141,6 +144,80 @@ function effects() {
   onScroll();
 }
 
+/* ---------- aviso «chu chu» de tren (sintetizado, sin archivos de audio) ---------- */
+function audio() {
+  if (!AC) {
+    const C = window.AudioContext || window.webkitAudioContext;
+    if (!C) return null;
+    AC = new C();
+  }
+  if (AC.state === 'suspended') AC.resume().catch(() => {});
+  return AC;
+}
+function noise(ac, secs) {
+  const b = ac.createBuffer(1, Math.ceil(ac.sampleRate * secs), ac.sampleRate), d = b.getChannelData(0);
+  for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  return b;
+}
+function env(g, t, peak, len, att = .05, rel = .14) {
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(peak, t + att);
+  g.gain.setValueAtTime(peak, Math.max(t + att, t + len - rel));
+  g.gain.exponentialRampToValueAtTime(0.0001, t + len);
+}
+function whistle(ac, out, nb, t, len) {
+  const g = ac.createGain(), lp = ac.createBiquadFilter();
+  lp.type = 'lowpass'; lp.frequency.value = 2800;
+  env(g, t, .16, len);
+  g.connect(lp); lp.connect(out);
+  for (const fr of [440, 554.37, 659.25, 880]) { // acorde de silbato de vapor
+    const o = ac.createOscillator(), lfo = ac.createOscillator(), lg = ac.createGain();
+    o.type = 'triangle';
+    o.frequency.setValueAtTime(fr * .92, t);
+    o.frequency.exponentialRampToValueAtTime(fr, t + .1);
+    lfo.frequency.value = 5.5; lg.gain.value = fr * .007;
+    lfo.connect(lg); lg.connect(o.frequency); o.connect(g);
+    o.start(t); o.stop(t + len + .05); lfo.start(t); lfo.stop(t + len + .05);
+  }
+  const s = ac.createBufferSource(), bp = ac.createBiquadFilter(), ng = ac.createGain();
+  s.buffer = nb; bp.type = 'bandpass'; bp.frequency.value = 1700; bp.Q.value = 1.8;
+  env(ng, t, .07, len);
+  s.connect(bp); bp.connect(ng); ng.connect(out);
+  s.start(t); s.stop(t + len + .05);
+}
+function trainSound(ac, dest, t0) {
+  const out = ac.createGain(), comp = ac.createDynamicsCompressor();
+  out.gain.value = 1; out.connect(comp); comp.connect(dest);
+  const nb = noise(ac, 1.5);
+  [0, .3, .55, .76, .95].forEach((dt, k) => { // chaca-chaca de la locomotora
+    const s = ac.createBufferSource(), bp = ac.createBiquadFilter(), g = ac.createGain(), t = t0 + dt;
+    s.buffer = nb; bp.type = 'bandpass'; bp.frequency.value = 700 + k * 90; bp.Q.value = .9;
+    env(g, t, .55, .18, .012, .15);
+    s.connect(bp); bp.connect(g); g.connect(out);
+    s.start(t, Math.random() * .8); s.stop(t + .2);
+  });
+  whistle(ac, out, nb, t0 + 1.2, .45); // chu…
+  whistle(ac, out, nb, t0 + 1.8, 1.0); // …chuuu
+  return 2.9;
+}
+function chuchu() {
+  if (!soundOn) return;
+  const ac = audio();
+  if (ac) trainSound(ac, ac.destination, ac.currentTime + .05);
+  if (navigator.vibrate) navigator.vibrate([250, 120, 250, 120, 600]);
+  const b = $('#snd');
+  if (b) { b.classList.remove('ring'); void b.offsetWidth; b.classList.add('ring'); }
+}
+const SPK_ON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4z" fill="currentColor"/><path d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
+const SPK_OFF = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4z" fill="currentColor"/><path d="M16.5 9.5l5 5m0-5l-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
+function sndUI() {
+  const b = $('#snd');
+  b.setAttribute('aria-pressed', String(soundOn));
+  b.innerHTML = `${soundOn ? SPK_ON : SPK_OFF}<span>Aviso de tren</span>`;
+  b.title = soundOn ? 'Sonará un «chu chu» al empezar y al cambiar de bar. Toca para silenciarlo.' : 'Aviso silenciado. Toca para activarlo.';
+}
+if (LOCAL) window.rutaTest = { trainSound };
+
 function toast(html, ms = 4500) {
   const el = $('#toast');
   el.innerHTML = html;
@@ -196,6 +273,9 @@ function start() {
   const mm = sim && sim.match(/^(\d{1,2}):(\d{2})$/);
   if (mm) OFF = M0 + (+mm[1] * 60 + +mm[2]) * 6e4 - Date.now();
   unl = S.map(p => now() >= p.ta);
+  lastTick = now();
+  $('#snd').hidden = false;
+  sndUI();
 
   $('#lock').hidden = true;
   $('#app').hidden = false;
@@ -376,7 +456,8 @@ function onUnlock(i) {
   }
   p.fotos.forEach(f => photo(f).catch(() => {}));
   confetti();
-  toast(`${UNLOCKED}<span><b>${esc(p.n)}</b> ya está abierta</span><button type="button" class="chip sm on" data-open="${i}">Abrir</button>`, 10000);
+  ring = true;
+  toast(`<span class="tren" aria-hidden="true">🚂</span><span><b>¡Chu chu!</b> ${i === 0 ? 'Empezamos la ruta en' : 'Llegamos a'} <b>${esc(p.n)}</b>. Su pantalla ya está abierta.</span><button type="button" class="chip sm on" data-open="${i}">Abrir</button>`, 12000);
   if (map && pins[i].isPopupOpen()) pins[i].setPopupContent(popupHTML(i));
 }
 
@@ -460,6 +541,15 @@ function bind() {
     const nav = e.target.closest('.car .nav');
     if (nav) { const car = nav.closest('.car'); show(car, +car.dataset.i + (nav.classList.contains('next') ? 1 : -1)); }
   });
+  $('#snd').addEventListener('click', () => {
+    soundOn = !soundOn;
+    try { localStorage.setItem('ruta-sonido', soundOn ? '1' : '0'); } catch {}
+    sndUI();
+    if (soundOn) chuchu(); // así se oye cómo suena y el navegador queda autorizado
+  });
+  const prime = () => { if (soundOn) audio(); };
+  addEventListener('pointerdown', prime, { once: true });
+  addEventListener('keydown', prime, { once: true });
   $('#back').addEventListener('click', closeSheet);
   $('#prev').addEventListener('click', () => go(CUR - 1));
   $('#next').addEventListener('click', () => go(CUR + 1));
@@ -505,6 +595,16 @@ function tick() {
   if (!S.length) return;
   const t = now(), L = S.length - 1;
   S.forEach((p, i) => { if (!unl[i] && t >= p.ta) { unl[i] = true; onUnlock(i); } });
+  // fin de los 45 min en un bar: toca moverse
+  S.forEach((p, i) => {
+    if (i < L && lastTick < p.tb && t >= p.tb && t < S[i + 1].ta) {
+      const q = S[i + 1];
+      ring = true;
+      toast(`<span class="tren" aria-hidden="true">🚂</span><span><b>¡Chu chu!</b> Hora de movernos a <b>${esc(q.n)}</b>. Llegamos a las ${esc(q.hora)}.</span>`, 15000);
+    }
+  });
+  lastTick = t;
+  if (ring) { ring = false; chuchu(); }
 
   /* cabecera y cuenta atrás junto al mapa */
   const cur = S.findIndex(p => t >= p.ta && t < p.tb);
